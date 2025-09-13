@@ -1,0 +1,144 @@
+
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <aside className="col-span-1 bg-white p-4 rounded-2xl shadow">
+          <h2 className="text-xl font-semibold mb-2">Daily Check-in</h2>
+          <form onSubmit={submitCheckIn} className="space-y-3">
+            <label className="block">
+              <div className="text-sm text-gray-600">How are you feeling today? ({todayMood})</div>
+              <input type="range" min="0" max="100" value={todayMood} onChange={e=>setTodayMood(Number(e.target.value))} className="w-full" />
+            </label>
+
+            <label className="block">
+              <div className="text-sm text-gray-600">Activities (comma-separated)</div>
+              <input value={activities} onChange={e=>setActivities(e.target.value)} placeholder="ex: studied, walked, coffee with friend" className="mt-1 block w-full rounded-md border p-2" />
+            </label>
+
+            <label className="block">
+              <div className="text-sm text-gray-600">Notes (optional)</div>
+              <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Write how you're feeling, anything on your mind..." className="mt-1 block w-full rounded-md border p-2" rows={4} />
+            </label>
+
+            <div className="flex gap-2">
+              <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-md">Save check-in</button>
+              <button type="button" onClick={()=>{ setTodayMood(70); setNotes(''); setActivities('') }} className="px-4 py-2 border rounded-md">Reset</button>
+            </div>
+
+            <div className="text-xs text-gray-500 mt-2">Tip: try short check-ins daily — it helps the system learn your baseline.</div>
+          </form>
+
+          <div className="mt-6">
+            <h3 className="text-sm font-medium">Quick Resources</h3>
+            <ul className="mt-2 space-y-2 text-sm">
+              <li className="p-2 bg-gray-50 rounded">Breathing exercises • 2 min</li>
+              <li className="p-2 bg-gray-50 rounded">Campus counseling info • Link</li>
+              <li className="p-2 bg-gray-50 rounded">Study break suggestions</li>
+            </ul>
+          </div>
+        </aside>
+
+        <main className="col-span-2 bg-white p-4 rounded-2xl shadow">
+          <header className="flex items-center justify-between mb-4">
+            <h1 className="text-2xl font-bold">Wellness Dashboard</h1>
+            <div className="flex items-center gap-3">
+              <label className="text-sm">Range</label>
+              <select value={selectedRange} onChange={e=>setSelectedRange(Number(e.target.value))} className="border rounded p-1">
+                <option value={7}>7 days</option>
+                <option value={14}>14 days</option>
+                <option value={30}>30 days</option>
+              </select>
+            </div>
+          </header>
+
+          <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="col-span-2 p-3 border rounded">
+              <h3 className="text-sm font-medium mb-2">Mood trend</h3>
+
+              {/* Simple line chart using SVG - small dependency footprint */}
+              <div style={{ height: 180 }} className="w-full">
+                <TrendChart data={trendData} />
+              </div>
+
+              <div className="mt-3 text-sm text-gray-600">Average mood shows your recent baseline. Sudden drops trigger recommended check-ins.</div>
+            </div>
+
+            <div className="p-3 border rounded">
+              <h3 className="text-sm font-medium mb-2">Top recommendations</h3>
+              <div className="space-y-2">
+                {recs.slice(0,5).map(r => (
+                  <div key={r.id} className="p-2 rounded border flex justify-between items-start">
+                    <div>
+                      <div className="text-sm font-semibold">{r.type}</div>
+                      <div className="text-sm">{r.text}</div>
+                    </div>
+                    <div className="flex flex-col gap-1 ml-3">
+                      <button onClick={()=>acceptRec(r.id)} className="text-xs px-2 py-1 border rounded">Accept</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="mt-6">
+            <h3 className="text-sm font-medium mb-2">Raw check-ins</h3>
+            <div className="space-y-2 max-h-64 overflow-auto">
+              {checkIns.length===0 && <div className="text-sm text-gray-500">No check-ins yet. Try submitting one on the left.</div>}
+              {checkIns.map(c => (
+                <div key={c.id} className="p-3 border rounded flex justify-between items-start">
+                  <div>
+                    <div className="text-sm font-medium">{new Date(c.date).toLocaleString()}</div>
+                    <div className="text-xs text-gray-600">Mood: {c.moodScore} — {c.moodLabel} • Sentiment: {c.sentimentLabel}</div>
+                    <div className="mt-2 text-sm">{c.notes}</div>
+                    <div className="mt-1 text-xs text-gray-500">Activities: {c.activities.join(', ')}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+        </main>
+      </div>
+    </div>
+  )
+}
+
+// Small lightweight chart component. Data: [{date: 'YYYY-MM-DD', avg: number|null}, ...]
+function TrendChart({ data }) {
+  const w = 700, h = 160, pad = 24
+  const valid = data.map(d => (d.avg === null ? null : d.avg))
+  const nums = valid.filter(n=>n!==null)
+  const min = nums.length ? Math.min(...nums, 0) : 0
+  const max = nums.length ? Math.max(...nums, 100) : 100
+  const range = Math.max(1, max - min)
+
+  const points = data.map((d, i) => {
+    const x = pad + (i * (w - pad*2) / Math.max(1, data.length-1))
+    const y = d.avg === null ? h - pad : (h - pad) - ((d.avg - min) / range) * (h - pad*2)
+    return [x,y]
+  })
+  const path = points.map((p,i)=> `${i===0?'M':'L'} ${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full">
+      <rect x="0" y="0" width={w} height={h} fill="white" />
+      {/* grid lines */}
+      {[0,25,50,75,100].map((g,i)=>{
+        const gy = (h - pad) - ((g - min) / Math.max(1, range)) * (h - pad*2)
+        return <line key={i} x1={pad} x2={w-pad} y1={gy} y2={gy} stroke="#eee" />
+      })}
+      {/* path */}
+      <path d={path} fill="none" stroke="#4f46e5" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      {/* points */}
+      {points.map((p, i) => (
+        <circle key={i} cx={p[0]} cy={p[1]} r={3} />
+      ))}
+      {/* x labels - show 1st, mid, last */}
+      <text x={pad} y={h-4} fontSize={10}>{data[0]?.date || ''}</text>
+      <text x={(w/2)-30} y={h-4} fontSize={10}>{data[Math.floor(data.length/2)]?.date || ''}</text>
+      <text x={w-pad-70} y={h-4} fontSize={10}>{data[data.length-1]?.date || ''}</text>
+    </svg>
+  )
+}
+
+*/
